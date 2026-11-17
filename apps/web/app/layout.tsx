@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
+import "@fontsource-variable/jetbrains-mono/wght.css";
 import "./globals.css";
 import { SiteShell } from "@/components/layout/site-shell";
 import { THEME_BOOTSTRAP } from "@/lib/theme";
@@ -7,7 +8,8 @@ import { THEME_BOOTSTRAP } from "@/lib/theme";
 // Fraunces for display: a warm serif with real italics, which is what stops the
 // headings reading like every other dark-mode developer tool. Inter carries the
 // interface copy, JetBrains Mono the sequence data and labels. All self-hosted
-// by next/font, so no font-CDN request and no swap flash.
+// in the build output, so the browser never needs a font-CDN request. Mono is
+// bundled from Fontsource because Google's current URLs break Next 15's loader.
 const display = Fraunces({
   subsets: ["latin"],
   variable: "--font-display",
@@ -17,13 +19,6 @@ const display = Fraunces({
 const sans = Inter({
   subsets: ["latin"],
   variable: "--font-sans",
-  display: "swap",
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
   display: "swap",
 });
 
@@ -41,7 +36,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${display.variable} ${sans.variable} ${mono.variable}`}
+      className={`${display.variable} ${sans.variable}`}
       suppressHydrationWarning
     >
       <body>
