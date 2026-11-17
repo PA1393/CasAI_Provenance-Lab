@@ -14,6 +14,7 @@ export class ApiError extends Error {
       workspace_setup_required: "Workspace setup is incomplete. Ask the maintainer to apply migration 009 and deploy the matching API.",
       database_not_configured: "The backend database is not configured. Ask the maintainer to configure the server connection.",
       database_unavailable: "The database could not complete the request. Check its connection and availability.",
+      processor_storage_unavailable: "Processor storage is unavailable. Ask the maintainer to check the private storage bucket and backend configuration.",
     };
     super(code && setup[code] ? setup[code] + (uncertainSubmission ? " Inspect Inputs and Runs before retrying; earlier writes may have been recorded." : "") : uncertainSubmission
       ? "The response was interrupted or the backend reported an error. Check Inputs and Runs before submitting again; the request may already have been recorded."

@@ -1,7 +1,7 @@
 # Supabase client factory. Import get_supabase() wherever DB access is needed.
 # Uses the service role key — never expose this key to the frontend.
 
-from supabase import Client, create_client
+from supabase import Client, ClientOptions, create_client
 
 from app.core.auth import current_identity
 from app.core.config import settings
@@ -37,7 +37,11 @@ class DemoDatabase:
 def get_supabase() -> Client | DemoDatabase:
     if not settings.supabase_url or not settings.supabase_service_key:
         raise BackendSetupError("Database configuration is missing")
-    client = create_client(settings.supabase_url, settings.supabase_service_key)
+    if settings.local_database_demo:
+        client = create_client(settings.supabase_url, settings.supabase_service_key,
+                               options=ClientOptions(schema="casai_demo_api"))
+    else:
+        client = create_client(settings.supabase_url, settings.supabase_service_key)
     if settings.access_mode == "demo":
         return DemoDatabase(client)
     identity = current_identity.get()

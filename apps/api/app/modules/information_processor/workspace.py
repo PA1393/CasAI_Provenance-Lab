@@ -32,6 +32,10 @@ class WorkspaceError(RuntimeError):
     """Base error for local workspace operations."""
 
 
+class WorkspaceUnavailableError(RuntimeError):
+    """Storage configuration, permissions or transport unavailable; not a missing draft."""
+
+
 class WorkspaceIntegrityError(WorkspaceError):
     """Stored bytes or manifests no longer match their immutable identity."""
 
@@ -244,8 +248,45 @@ class LocalWorkspace:
     def _store_artifact(self, identity: str, content: bytes) -> StoredArtifact:
         if checksum(content) != identity:
             raise WorkspaceIntegrityError("Artifact bytes do not match their checksum")
-        self._atomic_create(self.artifact_path(identity), content)
+        self._write_record("artifacts", identity, content)
         return StoredArtifact(checksum=identity, byte_length=len(content))
+
+    def _record_path(self, collection: str, identity: str) -> Path:
+        paths = {
+            "artifacts": self.artifact_path, "drafts": self.manifest_path,
+            "versions": self.version_path, "guide-maps": self.guide_map_path,
+            "guide-rankings": self.guide_ranking_path, "scene-manifests": self.scene_manifest_path,
+            "simulation-plans": self.simulation_plan_path,
+        }
+        if collection not in paths:
+            raise WorkspaceIntegrityError("Unknown workspace collection")
+        return paths[collection](identity)
+
+    def _write_record(self, collection: str, identity: str, content: bytes) -> None:
+        self._atomic_create(self._record_path(collection, identity), content)
+
+    def _read_record(
+        self, collection: str, identity: str, label: str, max_bytes: int | None = None,
+    ) -> bytes:
+        path = self._record_path(collection, identity)
+        if path.is_symlink():
+            raise WorkspaceIntegrityError(f"{label} cannot be a symbolic link")
+        if not path.is_file():
+            raise DraftNotFoundError(f"{label} does not exist in this workspace")
+        if max_bytes is not None and path.stat().st_size > max_bytes:
+            raise WorkspaceIntegrityError(f"{label} exceeds its byte budget")
+        return path.read_bytes()
+
+    def read_artifact(self, identity: str, *, max_bytes: int | None = None) -> bytes:
+        try:
+            content = self._read_record("artifacts", identity, "Draft artifact", max_bytes)
+        except DraftNotFoundError as exc:
+            raise WorkspaceIntegrityError("Draft artifact is missing") from exc
+        if max_bytes is not None and len(content) > max_bytes:
+            raise WorkspaceIntegrityError("Draft artifact exceeds its byte budget")
+        if checksum(content) != identity:
+            raise WorkspaceIntegrityError("Draft artifact failed its integrity check")
+        return content
 
     def save_draft(self, draft: StoredDraft) -> DraftManifest:
         kind, schema, normalized, payload, artifact_values = _draft_parts(draft)
@@ -262,29 +303,22 @@ class LocalWorkspace:
         }
         manifest = DraftManifest(draft_id=_manifest_identity(identity), **identity)
         manifest_bytes = manifest.model_dump_json(round_trip=True).encode("utf-8")
-        self._atomic_create(self.manifest_path(manifest.draft_id), manifest_bytes)
+        self._write_record("drafts", manifest.draft_id, manifest_bytes)
         return manifest
 
     def _load_artifacts(self, manifest: DraftManifest) -> dict[str, bytes]:
         loaded = {}
         for artifact in manifest.artifacts:
-            path = self.artifact_path(artifact.checksum)
-            if path.is_symlink() or not path.is_file():
-                raise WorkspaceIntegrityError("Draft artifact is missing")
-            content = path.read_bytes()
+            content = self.read_artifact(artifact.checksum)
             if len(content) != artifact.byte_length or checksum(content) != artifact.checksum:
                 raise WorkspaceIntegrityError("Draft artifact failed its integrity check")
             loaded[artifact.checksum] = content
         return loaded
 
     def load_draft(self, draft_id: str) -> StoredDraft:
-        path = self.manifest_path(draft_id)
-        if path.is_symlink():
-            raise WorkspaceIntegrityError("Draft manifest cannot be a symbolic link")
-        if not path.is_file():
-            raise DraftNotFoundError("Draft does not exist in this workspace")
+        content = self._read_record("drafts", draft_id, "Draft manifest")
         try:
-            manifest = DraftManifest.model_validate_json(path.read_bytes())
+            manifest = DraftManifest.model_validate_json(content)
         except (ValueError, UnicodeDecodeError) as exc:
             raise WorkspaceIntegrityError("Draft manifest failed validation") from exc
         if manifest.draft_id != draft_id:
@@ -324,7 +358,7 @@ class LocalWorkspace:
         except ConfirmationError as exc:
             raise WorkspaceIntegrityError(str(exc)) from exc
         content = version.model_dump_json(round_trip=True).encode("utf-8")
-        self._atomic_create(self.version_path(version.version_id), content)
+        self._write_record("versions", version.version_id, content)
 
     def load_confirmed_version(self, version_id: str) -> ConfirmedResearchObject:
         from app.modules.information_processor.confirmation import (
@@ -333,13 +367,9 @@ class LocalWorkspace:
             validate_confirmed_source,
         )
 
-        path = self.version_path(version_id)
-        if path.is_symlink():
-            raise WorkspaceIntegrityError("Confirmed version cannot be a symbolic link")
-        if not path.is_file():
-            raise DraftNotFoundError("Confirmed version does not exist in this workspace")
+        content = self._read_record("versions", version_id, "Confirmed version")
         try:
-            version = ConfirmedResearchObject.model_validate_json(path.read_bytes())
+            version = ConfirmedResearchObject.model_validate_json(content)
         except (ValueError, UnicodeDecodeError) as exc:
             raise WorkspaceIntegrityError("Confirmed version failed validation") from exc
         if version.version_id != version_id:
@@ -383,18 +413,14 @@ class LocalWorkspace:
             raise WorkspaceIntegrityError("Guide map failed validation") from exc
         self._validate_guide_map_source(guide_map)
         content = guide_map.model_dump_json(round_trip=True).encode("utf-8")
-        self._atomic_create(self.guide_map_path(guide_map.map_id), content)
+        self._write_record("guide-maps", guide_map.map_id, content)
 
     def load_guide_map(self, map_id: str) -> GuideMap:
         from app.modules.guide_mapping.contracts import GuideMap
 
-        path = self.guide_map_path(map_id)
-        if path.is_symlink():
-            raise WorkspaceIntegrityError("Guide map cannot be a symbolic link")
-        if not path.is_file():
-            raise DraftNotFoundError("Guide map does not exist in this workspace")
+        content = self._read_record("guide-maps", map_id, "Guide map")
         try:
-            guide_map = GuideMap.model_validate_json(path.read_bytes())
+            guide_map = GuideMap.model_validate_json(content)
         except (ValueError, UnicodeDecodeError) as exc:
             raise WorkspaceIntegrityError("Guide map failed validation") from exc
         if guide_map.map_id != map_id:
@@ -422,18 +448,14 @@ class LocalWorkspace:
             raise WorkspaceIntegrityError("Guide ranking failed validation") from exc
         self._validate_guide_ranking_source(ranking)
         content = ranking.model_dump_json(round_trip=True).encode("utf-8")
-        self._atomic_create(self.guide_ranking_path(ranking.ranking_id), content)
+        self._write_record("guide-rankings", ranking.ranking_id, content)
 
     def load_guide_ranking(self, ranking_id: str) -> GuideRanking:
         from app.modules.guide_mapping.contracts import GuideRanking
 
-        path = self.guide_ranking_path(ranking_id)
-        if path.is_symlink():
-            raise WorkspaceIntegrityError("Guide ranking cannot be a symbolic link")
-        if not path.is_file():
-            raise DraftNotFoundError("Guide ranking does not exist in this workspace")
+        content = self._read_record("guide-rankings", ranking_id, "Guide ranking")
         try:
-            ranking = GuideRanking.model_validate_json(path.read_bytes())
+            ranking = GuideRanking.model_validate_json(content)
         except (ValueError, UnicodeDecodeError) as exc:
             raise WorkspaceIntegrityError("Guide ranking failed validation") from exc
         if ranking.ranking_id != ranking_id:
@@ -445,10 +467,7 @@ class LocalWorkspace:
         for asset in scene.assets:
             if asset.source_type != "workspace_artifact":
                 continue
-            path = self.artifact_path(asset.checksum)
-            if path.is_symlink() or not path.is_file():
-                raise WorkspaceIntegrityError("Scene workspace asset is missing")
-            content = path.read_bytes()
+            content = self.read_artifact(asset.checksum)
             if checksum(content) != asset.checksum:
                 raise WorkspaceIntegrityError("Scene workspace asset failed integrity checks")
 
@@ -461,18 +480,14 @@ class LocalWorkspace:
             raise WorkspaceIntegrityError("Scene manifest failed validation") from exc
         self._validate_scene_assets(scene)
         content = scene.model_dump_json(round_trip=True).encode("utf-8")
-        self._atomic_create(self.scene_manifest_path(scene.scene_id), content)
+        self._write_record("scene-manifests", scene.scene_id, content)
 
     def load_scene_manifest(self, scene_id: str) -> SceneManifest:
         from app.modules.scene_manifest import SceneManifest
 
-        path = self.scene_manifest_path(scene_id)
-        if path.is_symlink():
-            raise WorkspaceIntegrityError("Scene manifest cannot be a symbolic link")
-        if not path.is_file():
-            raise DraftNotFoundError("Scene manifest does not exist in this workspace")
+        content = self._read_record("scene-manifests", scene_id, "Scene manifest")
         try:
-            scene = SceneManifest.model_validate_json(path.read_bytes())
+            scene = SceneManifest.model_validate_json(content)
         except (ValueError, UnicodeDecodeError) as exc:
             raise WorkspaceIntegrityError("Scene manifest failed validation") from exc
         if scene.scene_id != scene_id:
@@ -515,18 +530,14 @@ class LocalWorkspace:
             raise WorkspaceIntegrityError("Simulation plan failed validation") from exc
         self._validate_simulation_plan_inputs(plan)
         content = plan.model_dump_json(round_trip=True).encode("utf-8")
-        self._atomic_create(self.simulation_plan_path(plan.plan_id), content)
+        self._write_record("simulation-plans", plan.plan_id, content)
 
     def load_simulation_plan(self, plan_id: str) -> SimulationPlan:
         from app.modules.simulation import SimulationPlan
 
-        path = self.simulation_plan_path(plan_id)
-        if path.is_symlink():
-            raise WorkspaceIntegrityError("Simulation plan cannot be a symbolic link")
-        if not path.is_file():
-            raise DraftNotFoundError("Simulation plan does not exist in this workspace")
+        content = self._read_record("simulation-plans", plan_id, "Simulation plan")
         try:
-            plan = SimulationPlan.model_validate_json(path.read_bytes())
+            plan = SimulationPlan.model_validate_json(content)
         except (ValueError, UnicodeDecodeError) as exc:
             raise WorkspaceIntegrityError("Simulation plan failed validation") from exc
         if plan.plan_id != plan_id:

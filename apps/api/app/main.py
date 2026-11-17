@@ -23,6 +23,7 @@ from app.core.security import (
     SecurityHeadersMiddleware,
 )
 from app.db import BackendSetupError
+from app.modules.information_processor.workspace import WorkspaceUnavailableError
 
 app = FastAPI(title=settings.app_name)
 app.add_middleware(AuthenticationMiddleware)
@@ -38,6 +39,11 @@ async def database_failure(request, exc):
     missing_schema = exc.code in {"PGRST204", "PGRST205", "42P01", "42703"}
     code = "workspace_setup_required" if missing_schema else "database_unavailable"
     return JSONResponse({"detail": {"code": code}}, status_code=503)
+
+
+@app.exception_handler(WorkspaceUnavailableError)
+async def processor_storage_failure(request, exc):
+    return JSONResponse({"detail": {"code": "processor_storage_unavailable"}}, status_code=503)
 
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_bytes)
 app.add_middleware(

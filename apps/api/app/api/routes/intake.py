@@ -340,7 +340,7 @@ def store_research_draft(
             outcome="rejected",
             issue=ProcessingNotice(
                 code="workspace_conflict",
-                message="The local intake workspace could not store this immutable draft",
+                message="The intake workspace could not store this immutable draft",
             ),
         )
     return StoredSequenceDraftResponse(

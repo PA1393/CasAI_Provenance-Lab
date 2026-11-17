@@ -17,6 +17,9 @@ test("connection state trusts explicit storage metadata, not a localhost guess",
   assert.equal(localDatabase.storage, "supabase");
   assert.match(connectionCopy(localDatabase).detail, /not verified/);
   assert(!connectionCopy(localDatabase).label.includes("Temporary"));
+  const persistent = parseWorkspaceConnection({ ...capabilities, storage_backend: "local_postgres" }, "http://127.0.0.1:8815");
+  assert.match(connectionCopy(persistent).label, /Persistent local database/);
+  assert.match(connectionCopy(persistent).detail, /not in the temporary RAM fixture/);
   assert.equal(parseWorkspaceConnection(capabilities, "http://[::1]:8000").location, "local");
   assert.equal(parseWorkspaceConnection(capabilities, "https://localhost.example.test").location, "hosted");
 });

@@ -145,10 +145,9 @@ def save_session(workspace: LocalWorkspace, session: DurableSession) -> str:
 
 
 def load_session(workspace: LocalWorkspace, identity: str) -> DurableSession:
-    path = workspace.artifact_path(identity)
-    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_JOURNAL_BYTES:
+    content = workspace.read_artifact(identity, max_bytes=MAX_JOURNAL_BYTES)
+    if len(content) > MAX_JOURNAL_BYTES:
         raise WorkspaceIntegrityError("Execution journal is unavailable or unsafe")
-    content = path.read_bytes()
     if checksum(content) != identity:
         raise WorkspaceIntegrityError("Execution journal checksum does not match")
     try:

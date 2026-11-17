@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     rate_limit_max_clients: int = 10_000
     supabase_url: str = ""
     supabase_service_key: str = ""
+    # Explicit local recovery profile; never inferred from a hostname alone.
+    local_database_demo: bool = False
     openai_api_key: str = ""
     openai_chat_model: str = "gpt-4o-mini"
     # RAG retrieval similarity floor — single source of truth for the default.
@@ -43,6 +46,15 @@ class Settings(BaseSettings):
     indelphi_python: str = "python"
     indelphi_model_dir: str = ""
     intake_workspace_root: Path = _ENV_FILE.parent / ".casai-workspace"
+    intake_workspace_backend: Literal["local", "supabase"] = "local"
+    intake_workspace_bucket: str = "casai-processor"
+    vercel: bool = False
+
+    @field_validator("intake_workspace_bucket")
+    @classmethod
+    def validate_workspace_bucket(cls, value: str) -> str:
+        from app.modules.information_processor.supabase_workspace import validate_bucket
+        return validate_bucket(value)
 
     @field_validator("cors_origin")
     @classmethod
@@ -77,6 +89,26 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_transport(self) -> Settings:
+        if self.vercel and self.intake_workspace_backend != "supabase":
+            raise ValueError("Vercel requires durable Supabase processor storage")
+        if self.intake_workspace_backend == "supabase":
+            address = urlsplit(self.supabase_url)
+            if (self.local_database_demo or not self.supabase_service_key
+                    or address.scheme != "https" or not address.hostname
+                    or address.username or address.password or address.query or address.fragment
+                    or address.path not in {"", "/"}):
+                raise ValueError("Supabase workspace requires a server key and HTTPS project URL")
+        if self.local_database_demo:
+            address = urlsplit(self.supabase_url)
+            if (self.environment != "development" or self.access_mode != "demo"
+                    or address.scheme != "http"
+                    or address.hostname not in {"127.0.0.1", "localhost", "::1"}
+                    or address.username or address.password or address.query or address.fragment
+                    or address.path not in {"", "/"}):
+                raise ValueError(
+                    "Local database demo requires development demo mode "
+                    "and a loopback HTTP API origin"
+                )
         if self.environment == "production" and not self.cors_origin.startswith("https://"):
             raise ValueError("Production CORS_ORIGIN must use HTTPS")
         if self.environment == "production" and self.rate_limit_requests_per_minute == 0:

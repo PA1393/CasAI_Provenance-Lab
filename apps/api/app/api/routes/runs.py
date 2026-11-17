@@ -29,6 +29,7 @@ def demo_capabilities(storage_backend: str = Depends(get_storage_backend)) -> di
         "access_mode": settings.access_mode,
         "authentication": "supabase-password" if settings.access_mode == "accounts" else "none",
         "storage_backend": storage_backend,
+        "processor_storage_backend": settings.intake_workspace_backend,
     }
 
 

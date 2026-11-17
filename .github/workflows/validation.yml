@@ -49,5 +49,6 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun test apps/web/lib
       - run: bun run test:ownership
+      - run: bun scripts/test-processor-storage.ts
       - run: bun run check:web
       - run: bun run build
