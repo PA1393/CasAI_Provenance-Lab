@@ -1,0 +1,78 @@
+Durable hosted Information Processor storage
+==========================================
+
+STATUS: implementation and offline tests only. This document is not a claim
+that a hosted bucket exists, credentials were changed, or an API was redeployed.
+
+Local desktop/demo mode remains INTAKE_WORKSPACE_BACKEND=local (the default).
+It continues using INTAKE_WORKSPACE_ROOT and its existing files. No artifacts
+are automatically copied or uploaded when switching providers.
+
+Hosted Vercel configuration (server-side environment variables ONLY):
+  INTAKE_WORKSPACE_BACKEND=supabase
+  INTAKE_WORKSPACE_BUCKET=casai-processor
+  SUPABASE_URL=https://<your-project-ref>.supabase.co
+  SUPABASE_SERVICE_KEY=<server-only secret key; enter privately, never commit>
+  ACCESS_MODE=demo
+  LOCAL_DATABASE_DEMO=false
+  ENVIRONMENT=production
+  CORS_ORIGIN=https://<your-frontend-host>
+  RATE_LIMIT_REQUESTS_PER_MINUTE=<reviewed nonzero limit>
+
+Vercel supplies VERCEL=1. The API refuses that environment with local processor
+storage rather than silently using an ephemeral filesystem. A local persistent
+disk deployment is still allowed outside Vercel. Never expose the server key
+in NEXT_PUBLIC variables, logs, screenshots, exports or desktop bundles.
+
+Provisioning (requires separate approval before applying to a hosted project):
+1. Review and apply migration 010_private_processor_storage.sql once. It creates
+   the PRIVATE casai-processor bucket with a 32,000,000-byte per-object limit and
+   application/octet-stream MIME type. It does not create a public policy or
+   change existing bucket contents. Conflicting existing configuration aborts.
+2. Its restrictive storage.objects policy prevents anon/authenticated access
+   to this bucket even if an unrelated permissive policy exists. It does not
+   revoke access to other buckets. Trusted server credentials bypass RLS.
+3. Use the default bucket unless a separately reviewed custom-bucket policy is
+   installed. Changing the environment name alone is not a security migration.
+4. Save credentials in the hosted API project only, deploy matching API/client
+   code and run the acceptance checks below. Do not just redeploy stale code.
+
+Behavior and boundaries:
+- Namespace is derived by the server: demo/ or users/<verified canonical UUID>/.
+  Clients cannot submit a bucket, namespace or arbitrary object path.
+- The adapter verifies that its configured bucket is private before object I/O.
+  It never uses a public URL, signed download link, local cache or disk fallback.
+- Every identity and collection is allowlisted. Artifacts are checksum-addressed;
+  manifests retain existing canonical identity, schema and exact-source checks.
+- Uploads explicitly disable upsert. A known existing-object collision can only
+  succeed if downloaded bytes match exactly. Successful uploads are read back
+  too. Timeouts/auth/quota failures are errors, never inferred successes.
+- Storage outages return a generic processor_storage_unavailable HTTP 503. The
+  UI names the storage dependency without exposing provider bodies or secrets.
+- Multi-object saves are NOT transactional. Interrupted saves can leave orphan
+  immutable objects. No automatic deletion or garbage collection is performed.
+  Review state before retrying; no response does not prove nothing was saved.
+- The 32 MB object cap is a storage safety budget, not a higher intake limit.
+  Existing parser, request and sequence limits remain in force.
+- A private bucket does NOT make the no-login API a private multi-user product.
+  The shared demo can be used only with public/synthetic data. Authentication,
+  per-user quotas and multi-worker abuse controls need separate release review.
+
+Offline verification:
+  From apps/api: .venv/bin/pytest -q tests/test_supabase_workspace.py
+  From repo root: bun scripts/test-processor-storage.ts
+  SDK requests are exercised with httpx.MockTransport; API storage tests use
+  fresh workspace/client objects backed by one test object store. These are not
+  tests against a running hosted Supabase Storage service.
+
+Required hosted acceptance (not yet performed by this change):
+- Confirm private bucket + restrictive policy and check browser denial with a
+  publishable key; confirm the server key is never returned to the renderer.
+- Store synthetic FASTA, confirm in a fresh worker, download the exact normalized
+  version, prepare a run, and execute the explicit CBE/ABE demo mode.
+- Redeploy/restart the API; reopen the same version, run and checked export.
+- Check missing objects, permission failures and unavailable storage produce
+  distinct, honest errors without fallback or overwriting immutable records.
+- Verify guide maps/rankings, scene manifests and journals across new workers.
+- Check actual hosted request/payload/runtime limits and monitor storage usage.
+- Rebuild/test the distributed clients against the verified backend afterwards.

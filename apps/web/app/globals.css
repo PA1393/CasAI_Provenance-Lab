@@ -23,6 +23,7 @@
   --font-fallback: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
     sans-serif;
   --font-mono-fallback: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "JetBrains Mono Variable";
 }
 
 :root[data-theme="dark"] {

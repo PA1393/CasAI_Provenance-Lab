@@ -1,0 +1,34 @@
+Demo release hold — checked 2026-11-17
+=====================================
+
+The production Supabase connection and private processor-storage implementation
+must not be described as deployed or end-to-end verified yet. Hosted acceptance
+remains the checklist in supabase-processor-storage.txt.
+
+Dependency advisory: GHSA-fc5q-39xc-vjpf
+https://github.com/advisories/GHSA-fc5q-39xc-vjpf
+
+The checked GitHub advisory affects picomatch <=4.0.7 and lists no patched
+version. The current lockfile includes 4.0.7 and transitive 2.3.2 copies.
+The audit reports a high-severity repeated-extglob regular-expression denial
+of service. Do not use a lower version as a supposed fix.
+
+Observed dependency paths include Vite, Tailwind and Next ESLint tooling.
+No direct application import of picomatch/micromatch was found during this
+check. This is an exposure assessment, not proof of non-exploitability across
+all framework internals or build inputs. Do not introduce user-controlled glob
+patterns or run build tooling as a public service.
+
+The audit workflow is unchanged: no ignore rule, success override, reduced
+severity threshold or unreviewed third-party security fork has been added.
+Do not label CI green or the dependency tree audit-clean.
+
+Release gate: use a reviewed upstream fix with locked dependencies and rerun
+the audit, behavior tests and production builds; otherwise obtain an explicit,
+documented maintainer risk decision before release. A future exception must
+not silently suppress unrelated advisories. No exception is approved here.
+
+Independent build fix: JetBrains Mono now ships from the pinned Fontsource
+package. Google's current query-style font URLs lack the file extension that
+Next 15's font loader expects. Bundling the same font avoids that failure;
+font-assets.test.ts verifies that all referenced local font files exist.

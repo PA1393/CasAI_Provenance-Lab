@@ -56,7 +56,8 @@ def get_research_object(research_object_id: str) -> dict | None:
         .maybe_single()
         .execute()
     )
-    return response.data
+    # PostgREST's optional single-row response can itself be None for no match.
+    return response.data if response is not None else None
 
 
 def create_research_object(data: dict) -> dict:
