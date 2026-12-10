@@ -24,6 +24,7 @@ from app.core.security import (
 )
 from app.db import BackendSetupError
 from app.modules.information_processor.workspace import WorkspaceUnavailableError
+from app.modules.rag.service import VaultSearchError
 
 app = FastAPI(title=settings.app_name)
 app.add_middleware(AuthenticationMiddleware)
@@ -44,6 +45,15 @@ async def database_failure(request, exc):
 @app.exception_handler(WorkspaceUnavailableError)
 async def processor_storage_failure(request, exc):
     return JSONResponse({"detail": {"code": "processor_storage_unavailable"}}, status_code=503)
+
+
+@app.exception_handler(VaultSearchError)
+async def vault_failure(request, exc):
+    allowed = {"vault_not_configured", "vault_setup_required", "vault_unavailable",
+               "answer_generation_unavailable"}
+    code = exc.code if exc.code in allowed else "vault_unavailable"
+    return JSONResponse({"detail": {"code": code}}, status_code=503)
+
 
 app.add_middleware(RequestSizeLimitMiddleware, max_bytes=settings.max_request_bytes)
 app.add_middleware(

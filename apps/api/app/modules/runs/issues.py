@@ -34,6 +34,11 @@ _ISSUES = {
         "Check the provider, database and network, then retry. "
         "Do not treat this as missing evidence.",
     ),
+    "vault_setup_required": (
+        "The reference-vault tables or search function are unavailable. Coverage is unknown.",
+        "Ask the maintainer to review the vault setup, or use an explicit rule-based demo. "
+        "No references were fetched or imported automatically.",
+    ),
     "intent_unclear": (
         "The objective and retrieved evidence did not resolve a supported CBE or ABE edit.",
         "Specify the crop, gene and intended base conversion. No biological details were guessed.",
