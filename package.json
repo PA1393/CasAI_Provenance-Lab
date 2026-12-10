@@ -24,7 +24,8 @@
   },
   "overrides": {
     "postcss": "8.5.31",
-    "body-parser": "2.4.0"
+    "body-parser": "2.4.0",
+    "cross-spawn": "7.1.2"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.14",
