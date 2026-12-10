@@ -19,6 +19,7 @@ def rag_search(body: RagSearchRequest) -> RagSearchResponse:
         match_count=body.match_count,
         match_threshold=body.match_threshold,
         vaults=body.vaults,
+        strict=True,
     )
     return RagSearchResponse(items=[RagChunk(**c) for c in chunks])
 
@@ -30,6 +31,7 @@ def rag_ask(body: RagAskRequest) -> RagAskResponse:
         match_count=body.match_count,
         match_threshold=body.match_threshold,
         vaults=body.vaults,
+        strict=True,
     )
     return RagAskResponse(
         answer=result["answer"],

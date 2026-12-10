@@ -14,3 +14,10 @@ test("processor storage failures identify the dependency without promising a saf
   assert.match(error.message, /private storage bucket/);
   assert.match(error.message, /earlier writes may have been recorded/);
 });
+
+test("vault failures distinguish setup, search and answer generation from no evidence", () => {
+  assert.match(new ApiError(503, false, "vault_not_configured").message, /not configured/);
+  assert.match(new ApiError(503, false, "vault_setup_required").message, /coverage is unknown/);
+  assert.match(new ApiError(503, false, "vault_unavailable").message, /does not mean/);
+  assert.match(new ApiError(503, false, "answer_generation_unavailable").message, /not a scientific conclusion/);
+});
