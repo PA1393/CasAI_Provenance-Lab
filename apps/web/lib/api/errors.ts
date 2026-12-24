@@ -15,6 +15,10 @@ export class ApiError extends Error {
       database_not_configured: "The backend database is not configured. Ask the maintainer to configure the server connection.",
       database_unavailable: "The database could not complete the request. Check its connection and availability.",
       processor_storage_unavailable: "Processor storage is unavailable. Ask the maintainer to check the private storage bucket and backend configuration.",
+      vault_not_configured: "Reference-vault retrieval is not configured. Evidence coverage could not be checked.",
+      vault_setup_required: "Reference-vault setup is incomplete. Ask the maintainer to check the vault tables and search function. Evidence coverage is unknown.",
+      vault_unavailable: "The reference vault or embedding service could not complete the search. This does not mean there is no matching evidence.",
+      answer_generation_unavailable: "Answer generation could not complete. No generated answer is available; this is not a scientific conclusion.",
     };
     super(code && setup[code] ? setup[code] + (uncertainSubmission ? " Inspect Inputs and Runs before retrying; earlier writes may have been recorded." : "") : uncertainSubmission
       ? "The response was interrupted or the backend reported an error. Check Inputs and Runs before submitting again; the request may already have been recorded."

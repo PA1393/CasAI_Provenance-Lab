@@ -1,0 +1,287 @@
+CasAI next build segments — evidence snapshot 2026-11-27
+=======================================================
+
+This supplements remaining-delivery-plan.md. Historical completed-code bullets
+there do not prove that the new cloud project has that schema/data or deployment.
+New work described below stays LOCAL for review. No automatic imports or releases.
+
+Verified now
+------------
+Original-repo PR #59 was verified merged during the 2026-11-28 UTC follow-up.
+Its head remains 1d96f77882ffa817c699933e5f85cc173505a95e; remote main is now
+a432c6ef6a3bfceb3e0b528c30915ffa917166fc (one merge commit, no file differences
+from that head). The local branch stays KavNewPR and local work is preserved.
+Last live API check on November 27 returned 404 for /api/v1/demo/capabilities
+and 500 for /api/v1/runs/metrics. Production was previously traced to the old
+fork deployment; no deployment was changed or reverified by this merge check.
+
+Read-only SQL on Supabase project lkjuqifswcfamvpbxkwy, 2026-11-27:
+- Five expected demo tables present; all five have RLS enabled.
+- casai-processor bucket is private with the expected 32,000,000-byte cap.
+- Processor object count: zero.
+- public.vault_sources: absent.
+- public.vault_chunks: absent.
+- Four-argument public.match_vault_chunks: absent.
+- vector extension: absent.
+This was metadata only, not a write, RLS penetration test, model invocation,
+restored-corpus audit, biological benchmark, or hosted upload/export rehearsal.
+The local diagnostic command has no database/model credentials in its current
+environment; this is NOT evidence about Vercel's saved secrets.
+
+Segment 1 — Operator diagnostics (started, locally tested)
+---------------------------------------------------------
+Has: workspace contracts, private Supabase artifact adapter, local recovery
+profile, RAG retrieval/generation functions, existing crop routing.
+Added: app/modules/rag/diagnostics.py and tests/test_vault_diagnostics.py.
+Default: configuration-only JSON; never print key values or claim connectivity.
+Explicit live mode: exact project-reference gate before constructing a client,
+HEAD-only source/chunk/run counts, bucket metadata, and an empty-vault/null-vector
+RPC call. No document bodies, query embeddings, model calls or cloud writes.
+The report explicitly leaves retrieval, object I/O, RLS and scientific accuracy
+unverified. A missing schema must not be reported as an empty but working vault.
+Focused diagnostic/routing checks: 16 passed. No SDK live probe performed yet;
+the Supabase result above was independently checked through read-only SQL.
+
+Operator commands, from apps/api:
+  .venv/bin/python -m app.modules.rag.diagnostics
+  .venv/bin/python -m app.modules.rag.diagnostics --probe --expected-project-ref <ref>
+Use only a privately configured server environment. Never pass secrets on argv,
+copy them into reports, or expose this operator utility as a public endpoint.
+
+Segment 2 — Vault schema and data governance (not applied)
+----------------------------------------------------------
+Has: historical migrations 004/005 codify vault tables/filtering. They do not
+alone establish corpus rights, secure current-project access or pgvector setup.
+Needs: reviewable local migration proposal for the new project: extension/schema
+prerequisites, backend-only policies/grants, source/chunk linkage, vector dimensions
+and explicit embedding-model metadata. Preserve old backup and current demo data.
+Build: rehearse migrations on synthetic fixtures; test unauthorized read/write
+denial, chunk/source integrity, duplicate imports and rollback on conflicts.
+Gate: human approval before ANY cloud schema change, restore, import or embedding
+job. Do not grant public access or silently relabel historical data as reviewed.
+
+Local design review, 2026-11-28 UTC (proposal only, not executable migration):
+- Do NOT replay historical 004/005 as a new secure-project bootstrap. 004 assumes
+  vector already exists, labels unknown historical chunks crop, and has no source
+  foreign key or explicit access controls. 005 permits an omitted vault filter,
+  does not bound its result count and does not filter by reviewed source/model.
+  These findings are from SQL source inspection, not live exploit testing.
+- Use a separately approved clean-project transaction with explicit pgvector
+  extension/schema discovery; fail on unexpected existing schema instead of
+  silently overwriting, backfilling, dropping functions or relabeling records.
+- Proposed sources keep source_key identity plus immutable manifest/version and
+  checksum, provenance/accession fields, declared reuse evidence and a separate
+  trusted approval state. An uploaded reviewer_label cannot grant approval.
+- Proposed chunks require a source foreign key, explicit vault (no crop default),
+  nonnegative chunk_index, bounded nonblank text, unique source/version/chunk
+  identity, and explicit embedding model, dimensions and preprocessing version.
+  The present query client uses text-embedding-3-small with 1536 dimensions;
+  matching dimensions alone does NOT make two embedding models compatible.
+- Enable RLS; revoke table and function access from PUBLIC, anon and authenticated;
+  no permissive end-user policy. Use an explicitly privileged backend-only access
+  path. Test actual role grants as well as RLS: service-role success does not prove
+  anonymous denial, and a browser must never receive the service-role key.
+- Proposed match RPC must use schema-qualified objects, invoker semantics and a
+  safe search_path; require explicit nonempty vaults, finite/ranged threshold,
+  bounded positive count, matching embedding metadata and trusted-approved source
+  joins. Preserve the current result DTO only after a compatible backend change;
+  current service-role callers would otherwise bypass table RLS restrictions.
+- Rehearsal must run on real disposable PostgreSQL with pgvector, not mocked
+  vectors: anonymous/authenticated table+RPC denial, backend access, empty corpus,
+  wrong vault/model, invalid parameters, orphan/duplicate chunks, approval changes,
+  transaction rollback and preservation of existing demo rows. Also decide how
+  source approval/revocation and corpus versions are audited before any import.
+- No migration SQL was added/applied. The installed PGlite lacks pgvector; the
+  environment/provisioning decision and cloud-schema authority remain pending.
+
+Segment 3 — Source manifest and import validation (local preflight implemented)
+-----------------------------------------------------------------------------
+Has: sequence/reference checksums and provenance, but not a reviewed new corpus.
+Needs: a typed source manifest with stable source ID, organism, assembly/accession
+version, source URL, checksum, license/permission evidence, retrieval date and
+intended use; curated papers also need citation/version and retraction review.
+Build: offline validator only; reject missing/unknown rights for ingestion, wrong
+checksums, mismatched embedding model/dimensions and duplicate conflicting IDs.
+Tests: synthetic manifests, tampering, missing licenses, mixed assemblies/models.
+Do not infer rights from open access, a DOI, a backup, or a public download URL.
+
+Local progress, 2026-11-27 follow-up:
+- Added app/modules/rag/source_manifest.py and tests/test_vault_source_manifest.py.
+- Typed manifests require versioned source metadata, organism, canonical HTTPS
+  provenance URL, checksum, timezone-aware retrieval timestamp and intended use.
+- Offline byte preflight rejects unreviewed/denied or incomplete declared rights,
+  disallowed uses, missing reference accessions, conflicting duplicate source IDs,
+  missing/tampered/oversized bytes and payloads without manifests.
+- Exact assembly binding and embedding model/dimension checks are explicit caller
+  constraints. A multi-species corpus is not automatically an assembly error.
+- Limits: 128 sources, 32 MB per supplied artifact, 64 MB total hashing budget.
+- The report always states authorizes_import=false,
+  rights_independently_verified=false and scientific_accuracy_validated=false.
+  A declared reviewer label is not authenticated approval or a legal conclusion.
+- No importer, public endpoint, model call, downloader or migration was added.
+  Citation/retraction review and trusted approval remain human/system gates.
+- Focused manifest/diagnostics/RAG regression tests: 59 passed. Ruff and
+  git diff --check passed. All new work remains local and uncommitted for review.
+
+Data categories to review, NOT permission to download or ingest:
+- Crop-specific reference sequence/annotation for a clearly selected assembly.
+- Curated CRISPR/base-editor mechanism and protocol references with reuse rights.
+- Editor/PAM/edit-window definitions tied to a published version and evidence.
+- Experimental outcome datasets for held-out evaluation (not training/test leaks).
+- Deposited enzyme-DNA-RNA structures with chains/residue mappings and coverage.
+- Negative/out-of-scope questions to test abstention and citation faithfulness.
+For every category select exact sources and review terms before imports. Do not
+invent a rice/watermelon sequence, outcome label, citation or accuracy percentage.
+
+Segment 4 — Honest retrieval behavior (error-contract increment locally tested)
+------------------------------------------------------------------------------
+Has: crop selection, thresholded RPC retrieval and citation-prompted generation.
+Needs: consistent explicit missing-schema/unavailable/empty-result states for
+public RAG calls; avoid silently presenting infrastructure failure as no evidence.
+Build: sanitized error contracts and matching UI copy; read-only diagnostics stay
+operator-only. Keep grounded answers unavailable without reviewed source chunks.
+Tests: no model key, absent RPC, timeout, empty corpus, malformed chunk metadata,
+wrong vault and missing citations. Use mocked model/RPC calls; no billable calls.
+Prompt instructions alone are not proof answers are grounded or correct.
+
+Local progress, 2026-11-27 second follow-up:
+- Public /rag/search and /rag/ask now opt into strict failure handling. The
+  optional legacy helper path retains its explicit empty/null fallback.
+- Missing configuration, absent vault schema/RPC, unavailable retrieval and
+  failed/blank answer generation have separate allowlisted HTTP 503 codes.
+  Successful empty retrieval stays HTTP 200 and never invokes generation.
+- Strict retrieval rejects malformed/over-count rows, missing/blank source
+  identity/text, nonfinite/out-of-range similarities and wrong-vault evidence.
+  This checks response consistency, not the truth or rights of source content.
+- Provider initialization errors are caught; embedding/generation logs include
+  exception classes only, not provider bodies that may contain submitted text.
+- Shared web/desktop client copy explains the dependency. Read-only RAG POST
+  failures no longer imply a run/input may have been stored. Actual mutating
+  requests retain interrupted-submission warnings and have no automatic retry.
+- Added tests/test_vault_errors.py and extended client/error tests. Focused backend
+  blast-radius checks: 94 passed; full web behavior tests: 56 passed; desktop tests:
+  17 passed. Web/desktop typechecks, web lint, backend scoped Ruff and whitespace
+  checks pass. These are offline/mocked checks, not deployed acceptance evidence.
+- Citation faithfulness, biomedical correctness, approved-corpus enforcement and
+  held-out retrieval evaluation remain unvalidated. No live model/RPC call, schema
+  change, corpus import, push, merge or deployment was performed by this increment.
+
+Local request-bound increment, 2026-11-28 UTC:
+- Shared search/ask schema rejects blank or >4,000-character prompts, noninteger
+  or nonpositive result counts, nonfinite thresholds and empty/oversized/invalid
+  vault selectors. Up to five 64-character identifier-style vault names are
+  allowed; this is input validation, NOT an authorization or corpus-existence check.
+- The existing cap of five results for larger positive requested counts remains.
+  Default routing and valid crop/human/custom selectors remain compatible.
+- Added tests/test_rag_request_bounds.py, including route checks proving invalid
+  requests return 422 without entering retrieval/generation. Internal service
+  callers and direct SQL still require their own bounds; no model cost limit or
+  globally complete denial-of-service protection is claimed by these constraints.
+- Verification: 104 focused RAG regression cases and all 822 backend tests passed;
+  scoped Ruff passed. One existing test-client deprecation warning remains.
+  Everything stays local/uncommitted; there was no cloud/model call or release.
+
+Segment 5 — Hosted end-to-end acceptance (release-blocked)
+---------------------------------------------------------
+Has: tested intake/confirmation/handoff, deterministic CBE/ABE demo, summary,
+illustrative sequence scene, reference viewer, provenance and verified exports.
+Needs: matching merged/deployed API and client, actual new-project object roundtrip,
+run/export rehearsal, and reopening records across workers/redeployment.
+Build: bounded synthetic acceptance fixture/report. Distinguish build success,
+successful workflow completion and scientific validity. Never erase real records.
+Gate: explicit release disposition of the CI findings and approved deployment.
+PR #59 is now merged, but a merge alone does not establish that the advisory or
+two historical dummy-URI findings were fixed or waived. No bypass, history rewrite
+or security exception is approved by this plan.
+
+Local progress, 2026-11-28 UTC follow-up:
+- Added tests/test_demo_acceptance_offline.py: a synthetic HTTP wiring rehearsal
+  with fake object storage and a deliberately limited in-memory database double.
+  The actual DemoDatabase wrapper enforces demo-table routing in the rehearsal.
+- Real parsing, confirmation, selected-record handoff, deterministic CBE/ABE
+  application, scoring, provenance and export code run without an AI resolver.
+- Fresh HTTP clients/workspace instances reopen the confirmed input and run.
+  Export checks cover exact input/version binding, expected edits and stage events,
+  per-file UTF-8 byte counts/SHA256 and unchanged-snapshot repeatability.
+- Failure checks cover no compatible site with a named extract-stage failure and
+  no fabricated results, plus changed confirmed sequence rejected before insert.
+- This does NOT test process restart, PostgreSQL constraints, cloud durability,
+  RLS, live model retrieval, browser/native UI, or scientific accuracy. Provider
+  state only survives in the test process. Hosted acceptance remains pending.
+- The installed PGlite runtime has no pgvector extension; it was not substituted
+  with fake vectors to claim vault-schema validation. Segment 2 remains pending.
+- Verification: all 757 backend tests passed, including the four new integrated
+  rehearsal cases. Scoped Ruff and git diff --check passed. One existing
+  Starlette/httpx test-client deprecation warning remains. No push, cloud write,
+  deployment or security-check exception was made; changes remain uncommitted.
+
+Segment 6 — Desktop release validation (not certified)
+------------------------------------------------------
+Has: macOS/Windows/Linux package builds succeeded in PR CI at the pushed commit.
+Needs: installed-client launch and API-compatibility tests, export Save As/cancel,
+3D initialization/popup interactions and restart on each supported OS; signing and
+notarization decisions. A package-build check does not certify installation/use.
+Rebuild/distribute only after the hosted acceptance gate passes.
+
+Segment 7 — Scientific capability, separate from demo polish (decision-gated)
+----------------------------------------------------------------------------
+Has: parsers, bounded mapping/ranking heuristics, engine contracts/adapters,
+scene manifests and interactive/reference visualization. No validated molecular
+dynamics, enzyme-path prediction or experimental success-rate claim exists.
+Needs: agreed scientific question/editor/organism, chosen engine, installed
+runtime, licensed references, versioned parameters, experimental benchmarks,
+uncertainty reporting and independent review. Real trajectories must be generated
+by a reviewed engine and mapped to exact source structures, not drawn animations.
+Build only after that specification/authority exists; keep the heuristic demo
+clearly identified. Keep authentication deferred and accept public/synthetic data
+only; confidential/multi-user research requires a separate security release.
+
+Background-work rules
+---------------------
+Existing follow-up updated to every 30 minutes, on KavNewPR only. Safe continuation
+is limited to these local diagnostic/validation segments and their focused tests.
+Do not push, merge, deploy, purchase, change credentials, modify cloud data/schema,
+download biological references or run billable model jobs while the user is away.
+Record meaningful results once; do not repeat failed unchanged release operations.
+Local execution can stop while this Mac sleeps. No overnight completion is promised.
+
+Next boundary after these local increments
+-----------------------------------------
+The bounded diagnostics, manifest preflight, honest error/request contracts and
+synthetic wiring rehearsal are available for human review. Do not keep adding
+unrelated features on subsequent heartbeats. Pending work needs an explicitly
+selected real pgvector rehearsal environment, schema/import authority, deployment
+approval or installed-client acceptance on the target OS. Preserve current local
+changes and report only new evidence or a newly actionable authorized step.
+
+User-requested local bug-fix review — 2026-11-30
+----------------------------------------------
+Automation remains paused. No new database/deployment authority was inferred.
+- Fixed strict retrieval embedding before resolving missing DB configuration:
+  get_supabase now runs first, so a known local setup failure cannot spend a query
+  embedding request. This does not guarantee live DB reachability or detect missing
+  remote tables before embedding; it is not a full model-cost control.
+- Direct strict service calls (including assisted runs) now use the same request
+  bounds/cap as HTTP entry points before provider work, including default vaults.
+- Invalid query embeddings (wrong dimensions, nonnumeric/bool/nonfinite entries,
+  or zero vectors) are rejected before RPC. The existing fixed embedding model's
+  1536-dimensional contract is enforced; no model migration was performed.
+- Strict retrieval now rejects returned evidence at/below the requested threshold,
+  matching the existing RPC's greater-than rule. Invalid evidence is an explicit
+  unavailable error, not silently transformed into a successful empty search.
+- Removed stale routing comments that assumed the new crop vault was populated;
+  updated the public null-answer contract to distinguish empty search from failure.
+- Fixed shared client searchRag defaulting match_threshold to zero, silently
+  bypassing the configured backend floor. Omitted thresholds now use the server
+  default; explicit overrides (including zero) remain supported and tested.
+- Added 17 backend regressions and one client regression. All 839 backend tests
+  and 74 combined web/desktop behavior tests pass. Scoped Ruff, web lint and
+  web/desktop typechecks pass. Web production build and desktop Vite build pass;
+  no native installer was rebuilt or installed in this review.
+  Existing Starlette/httpx deprecation warning remains. No scientific validation,
+  installed-package certification or live Supabase roundtrip is claimed.
+- Further priorities: approved real pgvector schema rehearsal, reviewed corpus
+  ingest, citation-faithfulness evaluation, hosted/installed-client acceptance,
+  and addressing release security findings without suppressing checks. Desktop
+  Vite warnings flag future native-config compatibility, ignored use-client
+  directives and a large molecular-viewer chunk; no warning suppression was added.

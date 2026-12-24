@@ -1,17 +1,26 @@
-from pydantic import BaseModel, Field, field_validator
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.core.config import settings
 
 _MAX_MATCH_COUNT = 5
+VaultName = Annotated[str, StringConstraints(
+    strip_whitespace=True, min_length=1, max_length=64,
+    pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$",
+)]
 
 
 class RagSearchRequest(BaseModel):
-    query: str
-    match_count: int = 3
-    match_threshold: float = Field(default=settings.rag_match_threshold, ge=0.0, le=1.0)
-    # Omit to let select_vaults() route the query (demo scope: always "crop").
+    model_config = ConfigDict(str_strip_whitespace=True)
+    query: str = Field(min_length=1, max_length=4000)
+    match_count: int = Field(default=3, strict=True, ge=1)
+    match_threshold: float = Field(
+        default=settings.rag_match_threshold, ge=0.0, le=1.0, allow_inf_nan=False,
+    )
+    # Omit to route to the configured default; this does not prove corpus readiness.
     # Pass explicitly to override routing and search specific vault(s).
-    vaults: list[str] | None = None
+    vaults: list[VaultName] | None = Field(default=None, min_length=1, max_length=5)
 
     @field_validator("match_count")
     @classmethod
@@ -39,8 +48,7 @@ class RagAskRequest(RagSearchRequest):
     independently if needed."""
 
 class RagAskResponse(BaseModel):
-    # `answer` is None when the OpenAI API key is missing, no matching
-    # chunks were retrieved, or generation failed. Callers must handle
-    # the null case rather than assuming an answer is always present.
+    # Public strict calls return null only for a successful empty retrieval;
+    # configuration/provider failures use a separate sanitized HTTP 503 response.
     answer: str | None
     sources: list[RagChunk]

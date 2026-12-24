@@ -99,8 +99,11 @@ function apiUrl(path: string): string {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const writing = (init?.method ?? "GET") !== "GET";
-  const signal = init?.signal ?? AbortSignal.timeout(writing ? 120_000 : 15_000);
+  const posting = (init?.method ?? "GET") !== "GET";
+  const readOnlySearch = init?.method === "POST" &&
+    ["/api/v1/rag/search", "/api/v1/rag/ask"].includes(path);
+  const writing = posting && !readOnlySearch;
+  const signal = init?.signal ?? AbortSignal.timeout(posting ? 120_000 : 15_000);
   let response: Response;
   const headers = new Headers(init?.headers);
   const token = accessToken();
@@ -120,7 +123,7 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     if (response.status === 503) {
       try {
         const data = await response.json() as { detail?: { code?: string } };
-        if (["workspace_setup_required", "database_not_configured", "database_unavailable", "processor_storage_unavailable"].includes(data.detail?.code ?? "")) code = data.detail?.code;
+        if (["workspace_setup_required", "database_not_configured", "database_unavailable", "processor_storage_unavailable", "vault_not_configured", "vault_setup_required", "vault_unavailable", "answer_generation_unavailable"].includes(data.detail?.code ?? "")) code = data.detail?.code;
       } catch { /* Never expose arbitrary provider bodies. */ }
     }
     throw new ApiError(response.status, writing && response.status >= 500, code);
@@ -304,7 +307,7 @@ export type RagChunk = {
 export async function searchRag(
   query: string,
   matchCount = 3,
-  matchThreshold = 0.0,
+  matchThreshold?: number,
 ): Promise<RagChunk[]> {
   const data = await apiFetch<{ items: RagChunk[] }>("/api/v1/rag/search", {
     method: "POST",
