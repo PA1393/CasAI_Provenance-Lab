@@ -1,0 +1,41 @@
+Desktop connectivity check — 2026-12-24 UTC
+=========================================
+
+Implemented locally in this pass
+-------------------------------
+- Startup now checks the actual public capability payload in addition to health
+  and OpenAPI routes before enabling submissions. Schema, access mode, run modes
+  and the supported 5,000-base contract must match this desktop client.
+- Saving connection settings invalidates any earlier in-flight compatibility
+  check, even when the saved address is unchanged.
+- Native IPC requests now observe AbortSignal promptly in the UI. This does not
+  cancel server-side execution or the underlying reqwest request; callers must
+  inspect Runs before resubmitting an interrupted write. No automatic retry added.
+- Backend configuration accepts an origin, not an appended path. The approved
+  packaged HTTPS host, native route allowlist and credential boundaries remain.
+
+Verification performed
+----------------------
+- 20 desktop behavior tests passed, including mocked native IPC, capability
+  rejection, stale-check invalidation, URL validation and prompt abort handling.
+- Desktop TypeScript check and production Vite frontend build passed.
+- git diff --check passed.
+- Existing nonfatal warnings remain: future Vite config-loader compatibility,
+  shared Next.js use-client directives in the SPA, and the molecular viewer size.
+- Live read-only probes: /health 200, /api/v1/demo/capabilities 404,
+  /api/v1/runs/metrics 500. The actual desktop TypeScript compatibility checker
+  returned outdated against the approved hosted API, correctly keeping writes
+  disabled. It did not use the native Rust bridge for this live probe.
+
+Release limitations
+-------------------
+No push, merge, cloud configuration change, deployment, native installer rebuild
+or installed-app UI acceptance performed in this pass. The local checkout has
+pre-existing user changes that were preserved. These connectivity changes are
+not yet part of the previously approved PR head or distributed installers.
+
+Next: integrate/review these local changes, rerun required CI, deploy the matching
+API, rebuild the client installer, and rehearse a synthetic confirmed input ->
+rule run -> results -> actual native save on the intended demo machine. Repeat
+launch/connect/save acceptance for each advertised operating system. Health and
+capability checks alone do not prove Supabase durability or scientific accuracy.

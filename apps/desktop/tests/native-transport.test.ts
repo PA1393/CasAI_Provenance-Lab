@@ -37,7 +37,9 @@ function nativeMock() {
         "/api/v1/folders/place": { post: {} },
         "/api/v1/guide-maps": { post: {} }, "/api/v1/simulation-plans": { post: {} },
       } }
-      : { run_id: "synthetic-test" };
+      : path === "/api/v1/demo/capabilities"
+        ? { schema_version: "casai.demo-capabilities.v1", access_mode: "demo", max_sequence_bases: 5_000, run_execution_modes: ["assisted", "demo_cbe", "demo_abe"] }
+        : { run_id: "synthetic-test" };
     return { status: 200, body: JSON.stringify(body) };
   });
   return calls;
@@ -55,6 +57,21 @@ test("native requests forward only the explicit user bearer token, not arbitrary
     method: "POST", path: "/api/v1/runs", body: '{"research_object_id":"synthetic"}',
     accessToken: "user.jwt.token",
   } });
+});
+
+test("native reads honor abort without waiting for the IPC request to settle", async () => {
+  nativeMock();
+  let release!: (value: { status: number; body: string }) => void;
+  mockIPC(() => new Promise(resolve => { release = resolve; }));
+  const controller = new AbortController();
+  const request = fetchApi(`${DEFAULT_API_URL}/health`, { signal: controller.signal });
+  controller.abort();
+  const outcome = await Promise.race([
+    request.then(() => "resolved", error => error.name),
+    new Promise(resolve => setTimeout(() => resolve("did not abort promptly"), 100)),
+  ]);
+  expect(outcome).toBe("AbortError");
+  release({ status: 200, body: "{}" });
 });
 
 test("native transport rejects off-origin addresses, URL credentials and pre-aborted requests", async () => {
