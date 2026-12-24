@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { checkConnection, DEFAULT_API_URL, fetchApi, hasRequiredDemoRoutes, normalizeApiUrl } from "../src/connection";
+import { checkConnection, DEFAULT_API_URL, fetchApi, hasRequiredDemoRoutes, normalizeApiUrl, saveApiUrl } from "../src/connection";
+
+const capabilities = { schema_version: "casai.demo-capabilities.v1", access_mode: "demo", max_sequence_bases: 5_000, run_execution_modes: ["assisted", "demo_cbe", "demo_abe"] };
 
 const compatible = { paths: {
   "/api/v1/intake/research-drafts": { post: {} },
@@ -33,20 +35,47 @@ test("HTTP is restricted to exact loopback hosts and requires development opt-in
   expect(normalizeApiUrl("http://127.0.0.1:8000", true)).toBe("http://127.0.0.1:8000");
   expect(() => normalizeApiUrl("http://localhost.evil.example", true)).toThrow();
   expect(() => normalizeApiUrl("http://192.168.1.2:8000", true)).toThrow();
+  expect(() => normalizeApiUrl(`${DEFAULT_API_URL}/api`)).toThrow("without a path");
 });
 
 test("connection check requires the API health contract and never sends credentials", async () => {
   let options: RequestInit | undefined;
   globalThis.fetch = (async (url, init) => {
-    expect([`${DEFAULT_API_URL}/health`, `${DEFAULT_API_URL}/openapi.json`]).toContain(String(url));
+    expect([`${DEFAULT_API_URL}/health`, `${DEFAULT_API_URL}/openapi.json`, `${DEFAULT_API_URL}/api/v1/demo/capabilities`]).toContain(String(url));
     options = init;
-    return Response.json(String(url).endsWith("/health") ? { status: "ok" } : compatible);
+    return Response.json(String(url).endsWith("/health") ? { status: "ok" } : String(url).endsWith("/openapi.json") ? compatible : capabilities);
   }) as typeof fetch;
   expect(await checkConnection(DEFAULT_API_URL)).toBe("ready");
   expect(options?.credentials).toBe("omit");
   expect(options?.redirect).toBe("error");
   globalThis.fetch = (async () => Response.json({ status: "different-service" })) as typeof fetch;
   await expect(checkConnection(DEFAULT_API_URL)).rejects.toThrow();
+});
+
+test("a route inventory cannot authorize writes when the capability response is incompatible", async () => {
+  for (const value of [null, {}, { ...capabilities, access_mode: "unknown" }, { ...capabilities, max_sequence_bases: 100 }, { ...capabilities, run_execution_modes: ["assisted"] }, { ...capabilities, schema_version: "future" }]) {
+    globalThis.fetch = (async url => Response.json(String(url).endsWith("/health") ? { status: "ok" } : String(url).endsWith("/openapi.json") ? compatible : value)) as typeof fetch;
+    expect(await checkConnection(DEFAULT_API_URL)).toBe("outdated");
+    await expect(fetchApi(`${DEFAULT_API_URL}/api/v1/runs`, { method: "POST", body: "{}" })).rejects.toThrow("compatibility");
+  }
+});
+
+test("saving connection settings invalidates an in-flight successful check", async () => {
+  let release!: (response: Response) => void;
+  let reached!: () => void;
+  const pending = new Promise<void>(resolve => { reached = resolve; });
+  globalThis.fetch = (async url => {
+    if (String(url).endsWith("/health")) return Response.json({ status: "ok" });
+    if (String(url).endsWith("/openapi.json")) return Response.json(compatible);
+    reached();
+    return new Promise<Response>(resolve => { release = resolve; });
+  }) as typeof fetch;
+  const check = checkConnection(DEFAULT_API_URL);
+  await pending;
+  saveApiUrl(DEFAULT_API_URL);
+  release(Response.json(capabilities));
+  await expect(check).rejects.toThrow("settings changed");
+  await expect(fetchApi(`${DEFAULT_API_URL}/api/v1/runs`, { method: "POST", body: "{}" })).rejects.toThrow("compatibility");
 });
 
 test("reachable old backends are not treated as compatible and cannot receive submissions", async () => {
