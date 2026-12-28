@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/api"))
 from app.main import app
@@ -24,6 +25,10 @@ app.dependency_overrides[get_storage_backend] = lambda: "temporary"
 
 settings.access_mode = "demo"
 settings.openai_api_key = ""  # Never call hosted AI or silently obtain references.
+# Environment/.env settings must not turn a disposable rehearsal into hosted I/O.
+settings.intake_workspace_backend = "local"
+settings.supabase_url = ""
+settings.supabase_service_key = ""
 fixture_directory = tempfile.TemporaryDirectory(prefix="casai-disposable-rehearsal-")
 settings.intake_workspace_root = Path(fixture_directory.name)
 for middleware in app.user_middleware:
@@ -61,7 +66,17 @@ for module in [inputs, runs, results, provenance, folders, run_routes]:
     module.get_supabase = lambda: database
 if __name__ == "__main__":
     import uvicorn
+
+    def hosted_client_forbidden(*args, **kwargs):
+        raise RuntimeError("Hosted clients are disabled in the disposable rehearsal")
+
     try:
-        uvicorn.run(app, host="127.0.0.1", port=8815)
+        # Block both imported factory aliases as a fail-closed backstop if a
+        # future fixture change accidentally selects a hosted persistence path.
+        with (
+            patch("app.db.create_client", side_effect=hosted_client_forbidden),
+            patch("app.api.dependencies.create_client", side_effect=hosted_client_forbidden),
+        ):
+            uvicorn.run(app, host="127.0.0.1", port=8815)
     finally:
         fixture_directory.cleanup()
