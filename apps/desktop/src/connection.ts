@@ -10,6 +10,7 @@ export function normalizeApiUrl(value: string, allowLoopback = false): string {
   if (url.username || url.password || url.search || url.hash) {
     throw new Error("Use a backend URL without credentials, query parameters or fragments.");
   }
+  if (url.pathname !== "/") throw new Error("Use the backend origin without a path.");
   const local = allowLoopback && url.protocol === "http:" &&
     ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
   if (!local && (url.protocol !== "https:" || url.origin !== DEFAULT_API_URL)) {
@@ -66,6 +67,7 @@ export function saveApiUrl(value: string): { url: string; persisted: boolean } {
   const url = normalizeApiUrl(value, import.meta.env?.DEV ?? false);
   sessionUrl = url;
   writesEnabled = false;
+  checkGeneration += 1; // A previous endpoint check cannot authorize new settings.
   try {
     localStorage.setItem(CONNECTION_STORAGE_KEY, url);
     return { url, persisted: true };
@@ -91,13 +93,35 @@ export async function fetchApi(url: string, init?: RequestInit): Promise<Respons
     throw new Error("Desktop transport accepts only the approved CasAI backend");
   }
   if (init?.signal?.aborted) throw new DOMException("Request aborted", "AbortError");
-  const result = await invoke<{ status: number; body: string }>("api_request", {
+  const request = invoke<{ status: number; body: string }>("api_request", {
     method: init?.method ?? "GET", path: target.pathname,
     body: typeof init?.body === "string" ? init.body : null,
     accessToken: new Headers(init?.headers).get("Authorization")?.replace(/^Bearer /, "") ?? null,
   });
+  // IPC cannot cancel reqwest, but the UI must still observe its AbortSignal.
+  // Do not retry submissions automatically: the server may finish after abort.
+  const result = await abortable(request, init?.signal);
   if (init?.signal?.aborted) throw new DOMException("Request aborted", "AbortError");
   return new Response(result.body, { status: result.status, headers: { "content-type": "application/json" } });
+}
+
+function abortable<T>(request: Promise<T>, signal?: AbortSignal | null): Promise<T> {
+  if (!signal) return request;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(new DOMException("Request aborted; check Runs before resubmitting.", "AbortError"));
+    if (signal.aborted) { request.catch(() => {}); abort(); return; }
+    signal.addEventListener("abort", abort, { once: true });
+    request.then(resolve, reject).finally(() => signal.removeEventListener("abort", abort));
+  });
+}
+
+function hasRequiredCapabilities(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const data = value as Record<string, unknown>;
+  return data.schema_version === "casai.demo-capabilities.v1" &&
+    (data.access_mode === "demo" || data.access_mode === "accounts") &&
+    data.max_sequence_bases === 5_000 && Array.isArray(data.run_execution_modes) &&
+    ["assisted", "demo_cbe", "demo_abe"].every(mode => data.run_execution_modes instanceof Array && data.run_execution_modes.includes(mode));
 }
 
 export async function saveExportText(filename: string, content: string): Promise<"saved" | "cancelled" | "requested"> {
@@ -134,6 +158,11 @@ export async function checkConnection(baseUrl: string): Promise<"ready" | "outda
       signal: controller.signal, cache: "no-store", credentials: "omit", redirect: "error",
     });
     if (!schema.ok || !hasRequiredDemoRoutes(await schema.json())) return "outdated";
+    const capabilities = await fetchApi(`${normalizeApiUrl(baseUrl, import.meta.env?.DEV ?? false)}/api/v1/demo/capabilities`, {
+      signal: controller.signal, cache: "no-store", credentials: "omit", redirect: "error",
+    });
+    if (!capabilities.ok || !hasRequiredCapabilities(await capabilities.json())) return "outdated";
+    if (generation !== checkGeneration) throw new Error("Connection settings changed; check the current backend again.");
     if (generation === checkGeneration) writesEnabled = true;
     return "ready";
   } finally {
