@@ -1,5 +1,12 @@
 # Synthetic desktop rehearsal input
 
+The opt-in `rehearsal_server.py` binds only to loopback, uses RAM domain records
+and temporary local processor storage, and disables AI. It overrides inherited
+Supabase workspace settings, clears hosted credentials in its own process, and
+blocks the database/storage client factories while serving. It is not a hosted
+storage or restart-persistence acceptance test. Run it only as documented in
+`docs/demo-release-checklist.txt`; importing it or omitting the opt-in is rejected.
+
 `synthetic-cbe.fasta` is a deliberately artificial 31-base software test string.
 It is not a biological reference, patient sample or experimentally tested design.
 It contains one 20-base guide followed by an NGG-compatible PAM, matching the
